@@ -1,5 +1,4 @@
-import type { GenericGatewayContext } from "@embabel/runtime-types";
-import { normalizeDetail, normalizePubmed, normalizeStudy } from "../lib/normalize";
+import { normalizeDetail, normalizePubmed, normalizeStudy } from "./lib/normalize.ts";
 import type {
   ClinicalTrialRecord,
   CtSearchResponse,
@@ -8,7 +7,12 @@ import type {
   PublicationRecord,
   PubmedResponse,
   TrialDetailRecord,
-} from "../lib/model";
+} from "./lib/model.ts";
+
+/** What the host hands a function beside its input: the realm's own APIs, under `gateway`. */
+export interface TrialContext {
+  gateway: TrialGateway;
+}
 
 interface TrialGateway {
   clinicalTrials: {
@@ -28,7 +32,6 @@ interface TrialGateway {
   };
 }
 
-const gatewayOf = (ctx: GenericGatewayContext): TrialGateway => ctx as unknown as TrialGateway;
 // Defaults only. Both are overridable per call — the producer declares them in
 // `producers/trials.yml`, so an installation tunes depth without editing this file.
 // ClinicalTrials.gov permits pageSize up to 1000, so the default sweep reaches 10,000
@@ -87,10 +90,10 @@ export interface TrialSearchRunRecord {
  * never a misleading empty answer.
  */
 export async function searchByDisease(
-  ctx: GenericGatewayContext,
   args: { queries: string[]; pageSize?: number; maxPages?: number; sourceFilters?: string },
+  ctx: TrialContext,
 ): Promise<TrialSearchRunRecord[]> {
-  const api = gatewayOf(ctx).clinicalTrials;
+  const api = ctx.gateway.clinicalTrials;
   // Filters the engine could push to the registry, already rendered as one Essie expression by the
   // producer's declared rules. Empty when the query carried nothing pushable — in which case the fetch
   // is deliberately wide and the narrowing happens graph-side, so the answer is the same and only the
@@ -169,10 +172,10 @@ const DETAIL_IDS_PER_CALL = 100;
 
 /** Fetch current protocol detail for selected NCT ids: one registry search by id per chunk of ids. */
 export async function detailsByNctIds(
-  ctx: GenericGatewayContext,
   args: { nctIds: string[] },
+  ctx: TrialContext,
 ): Promise<TrialDetailRecord[]> {
-  const api = gatewayOf(ctx).clinicalTrials;
+  const api = ctx.gateway.clinicalTrials;
   const ids = [...new Set(args.nctIds.map((id) => id.trim().toUpperCase()).filter(Boolean))];
   /* `filter.ids` returns the same full record `/studies/{nctId}` does, so twenty trials cost one
    * call rather than twenty. An id the registry does not hold is simply absent from the page. */
@@ -190,12 +193,12 @@ export async function detailsByNctIds(
 
 /** Resolve many registry PMIDs through one NCBI ESummary request (max 200 per call). */
 export async function publicationsByPmid(
-  ctx: GenericGatewayContext,
   args: { pmids: string[] },
+  ctx: TrialContext,
 ): Promise<PublicationRecord[]> {
   const ids = [...new Set(args.pmids.map((id) => id.trim()).filter(Boolean))].slice(0, 200);
   if (ids.length === 0) return [];
-  const response = await gatewayOf(ctx).pubmed.summarizePubmed({
+  const response = await ctx.gateway.pubmed.summarizePubmed({
     db: "pubmed",
     id: ids.join(","),
     retmode: "json",

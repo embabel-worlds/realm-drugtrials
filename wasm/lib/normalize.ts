@@ -6,7 +6,7 @@ import type {
   TrialDetailRecord,
   TrialOutcomeRecord,
   TrialReferenceRecord,
-} from "./model";
+} from "./model.ts";
 
 const unique = (values: Array<string | undefined>): string[] =>
   [...new Set(values.filter((v): v is string => !!v && v.trim().length > 0))];

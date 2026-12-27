@@ -1,8 +1,10 @@
 import { describe, expect, it, vi } from "vitest";
-import { mockGateway } from "@embabel/runtime-types";
-import type { GenericGatewayContext } from "@embabel/runtime-types";
-import { detailsByNctIds, publicationsByPmid, searchByDisease } from "../src/api/whatsbeentried";
-import { normalizeStudy } from "../src/lib/normalize";
+import { detailsByNctIds, publicationsByPmid, searchByDisease } from "../wasm/handlers.ts";
+import type { TrialContext } from "../wasm/handlers.ts";
+import { normalizeStudy } from "../wasm/lib/normalize.ts";
+
+/** What the host hands a function, with only the calls a test needs. */
+const contextWith = (gateway: object): TrialContext => ({ gateway }) as TrialContext;
 
 const ctStudy = (id: string) => ({ protocolSection: {
   identificationModule: { nctId: id, briefTitle: `Trial ${id}` },
@@ -15,11 +17,11 @@ describe("live adapter orchestration", () => {
     const searchStudies = vi.fn()
       .mockResolvedValueOnce({ studies: [ctStudy("NCT00000001")], totalCount: 2, nextPageToken: "next" })
       .mockResolvedValueOnce({ studies: [ctStudy("NCT00000002")] });
-    const ctx = mockGateway<GenericGatewayContext>({ clinicalTrials: {
+    const ctx = contextWith({ clinicalTrials: {
       getVersion: vi.fn().mockResolvedValue({ apiVersion: "2.0.5", dataTimestamp: "2026-07-24T09:00:05" }),
       searchStudies,
     } });
-    const [run] = await searchByDisease(ctx, { queries: ["Long COVID"] });
+    const [run] = await searchByDisease({ queries: ["Long COVID"] }, ctx);
     expect(run.trials).toHaveLength(2);
     expect(run.coverage[0]).toMatchObject({ state: "COMPLETE", recordsFetched: 2, pagesFetched: 2 });
     expect(searchStudies).toHaveBeenNthCalledWith(2, expect.objectContaining({
@@ -33,12 +35,12 @@ describe("live adapter orchestration", () => {
     const searchStudies = vi.fn()
       .mockResolvedValueOnce({ studies: [ctStudy("NCT00000001")], totalCount: 99, nextPageToken: "p2" })
       .mockResolvedValueOnce({ studies: [ctStudy("NCT00000002")], nextPageToken: "p3" });
-    const ctx = mockGateway<GenericGatewayContext>({ clinicalTrials: {
+    const ctx = contextWith({ clinicalTrials: {
       getVersion: vi.fn().mockResolvedValue({ apiVersion: "2.0.5", dataTimestamp: "2026-07-24T09:00:05" }),
       searchStudies,
     } });
 
-    const [run] = await searchByDisease(ctx, { queries: ["Long COVID"], pageSize: 250, maxPages: 2 });
+    const [run] = await searchByDisease({ queries: ["Long COVID"], pageSize: 250, maxPages: 2 }, ctx);
 
     expect(searchStudies).toHaveBeenCalledTimes(2);
     expect(searchStudies).toHaveBeenNthCalledWith(1, expect.objectContaining({ pageSize: 250 }));
@@ -47,20 +49,20 @@ describe("live adapter orchestration", () => {
 
   it("clamps a page size the source would reject", async () => {
     const searchStudies = vi.fn().mockResolvedValueOnce({ studies: [ctStudy("NCT00000001")], totalCount: 1 });
-    const ctx = mockGateway<GenericGatewayContext>({ clinicalTrials: {
+    const ctx = contextWith({ clinicalTrials: {
       getVersion: vi.fn().mockResolvedValue({ apiVersion: "2.0.5", dataTimestamp: "2026-07-24T09:00:05" }),
       searchStudies,
     } });
 
-    await searchByDisease(ctx, { queries: ["Long COVID"], pageSize: 99999 });
+    await searchByDisease({ queries: ["Long COVID"], pageSize: 99999 }, ctx);
 
     expect(searchStudies).toHaveBeenNthCalledWith(1, expect.objectContaining({ pageSize: 1000 }));
   });
 
   it("deduplicates selected ids and fetches them in one registry call", async () => {
     const searchStudies = vi.fn().mockResolvedValue({ studies: [ctStudy("NCT00000001"), ctStudy("NCT00000002")] });
-    const ctx = mockGateway<GenericGatewayContext>({ clinicalTrials: { searchStudies } });
-    const detail = await detailsByNctIds(ctx, { nctIds: ["nct00000001", "NCT00000001", "NCT00000002"] });
+    const ctx = contextWith({ clinicalTrials: { searchStudies } });
+    const detail = await detailsByNctIds({ nctIds: ["nct00000001", "NCT00000001", "NCT00000002"] }, ctx);
     expect(detail).toHaveLength(2);
     expect(searchStudies).toHaveBeenCalledOnce();
     expect(searchStudies).toHaveBeenCalledWith(expect.objectContaining({ "filter.ids": "NCT00000001,NCT00000002" }));
@@ -70,25 +72,25 @@ describe("live adapter orchestration", () => {
     const summarizePubmed = vi.fn().mockResolvedValue({ result: {
       uids: ["1", "2"], "1": { title: "One" }, "2": { title: "Two" },
     } });
-    const ctx = mockGateway<GenericGatewayContext>({ pubmed: { summarizePubmed } });
-    const publications = await publicationsByPmid(ctx, { pmids: ["1", "2", "2"] });
+    const ctx = contextWith({ pubmed: { summarizePubmed } });
+    const publications = await publicationsByPmid({ pmids: ["1", "2", "2"] }, ctx);
     expect(publications).toHaveLength(2);
     expect(summarizePubmed).toHaveBeenCalledOnce();
     expect(summarizePubmed).toHaveBeenCalledWith(expect.objectContaining({ id: "1,2" }));
   });
 
   it("propagates a registry error instead of returning a false empty", async () => {
-    const ctx = mockGateway<GenericGatewayContext>({ clinicalTrials: {
+    const ctx = contextWith({ clinicalTrials: {
       getVersion: vi.fn().mockResolvedValue({ dataTimestamp: "2026-07-24" }),
       searchStudies: vi.fn().mockRejectedValue(new Error("429")),
     } });
-    await expect(searchByDisease(ctx, { queries: ["Long COVID"] })).rejects.toThrow("429");
+    await expect(searchByDisease({ queries: ["Long COVID"] }, ctx)).rejects.toThrow("429");
   });
 });
 
 describe("filters pushed to the registry", () => {
   const gateway = (searchStudies: ReturnType<typeof vi.fn>) =>
-    mockGateway<GenericGatewayContext>({ clinicalTrials: {
+    contextWith({ clinicalTrials: {
       getVersion: vi.fn().mockResolvedValue({ apiVersion: "2.0.5", dataTimestamp: "2026-07-24T09:00:05" }),
       searchStudies,
     } });
@@ -97,10 +99,10 @@ describe("filters pushed to the registry", () => {
     // A filtered count is not a total. If coverage doesn't say what was scoped at the source, "113
     // trials" reads as the whole landscape rather than the recruiting slice of it.
     const searchStudies = vi.fn().mockResolvedValue({ studies: [ctStudy("NCT1")], totalCount: 1 });
-    const [run] = await searchByDisease(gateway(searchStudies), {
+    const [run] = await searchByDisease({
       queries: ["Long COVID"],
       sourceFilters: "AREA[OverallStatus]RECRUITING",
-    });
+    }, gateway(searchStudies));
 
     expect(searchStudies).toHaveBeenCalledWith(expect.objectContaining({
       "query.term": "AREA[OverallStatus]RECRUITING",
@@ -112,7 +114,7 @@ describe("filters pushed to the registry", () => {
     // Not the same as sending an empty term: an empty Essie expression is a syntax error at the
     // registry, which would turn "no filter" into "no results".
     const searchStudies = vi.fn().mockResolvedValue({ studies: [ctStudy("NCT1")] });
-    const [run] = await searchByDisease(gateway(searchStudies), { queries: ["Long COVID"] });
+    const [run] = await searchByDisease({ queries: ["Long COVID"] }, gateway(searchStudies));
 
     expect(searchStudies).toHaveBeenCalledWith(expect.not.objectContaining({ "query.term": expect.anything() }));
     expect(run.coverage[0].sourceFilters).toBeUndefined();
@@ -122,7 +124,7 @@ describe("filters pushed to the registry", () => {
     // If the slot is never filled the literal "{filters}" would otherwise be sent to the registry as
     // text to match, quietly returning nothing at all.
     const searchStudies = vi.fn().mockResolvedValue({ studies: [ctStudy("NCT1")] });
-    await searchByDisease(gateway(searchStudies), { queries: ["Long COVID"], sourceFilters: "{filters}" });
+    await searchByDisease({ queries: ["Long COVID"], sourceFilters: "{filters}" }, gateway(searchStudies));
 
     expect(searchStudies).toHaveBeenCalledWith(expect.not.objectContaining({ "query.term": expect.anything() }));
   });

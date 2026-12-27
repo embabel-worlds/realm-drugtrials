@@ -1,4 +1,4 @@
-import type { ClinicalTrialRecord } from "./model";
+import type { ClinicalTrialRecord } from "./model.ts";
 
 export type FindingSeverity = "attention" | "context";
 export interface TrialFinding {

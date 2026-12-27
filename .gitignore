@@ -3,4 +3,5 @@ node_modules/
 .DS_Store
 *.iml
 .idea/
-
+# Built from wasm/handlers.ts when the realm is installed.
+dist/handlers.wasm*

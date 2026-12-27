@@ -10,11 +10,14 @@
 import { readFileSync } from "node:fs";
 import Ajv from "ajv";
 import { describe, expect, it } from "vitest";
-import { mockGateway } from "@embabel/runtime-types";
-import type { GenericGatewayContext } from "@embabel/runtime-types";
-import { detailsByNctIds, publicationsByPmid, searchByDisease } from "../src/api/whatsbeentried";
+import * as handlers from "../wasm/handlers.ts";
+import { detailsByNctIds, publicationsByPmid, searchByDisease } from "../wasm/handlers.ts";
+import type { TrialContext } from "../wasm/handlers.ts";
 
-type Entry = { name: string; inputSchema: object; outputSchema: object };
+/** What the host hands a function, with only the calls a test needs. */
+const contextWith = (gateway: object): TrialContext => ({ gateway }) as TrialContext;
+
+type Entry = { namespace: string; name: string; inputSchema: object; outputSchema: object };
 const manifest = JSON.parse(readFileSync("dist/manifest.json", "utf8")) as { entries: Entry[] };
 const ajv = new Ajv({ allErrors: true });
 
@@ -52,7 +55,7 @@ const full = { protocolSection: {
 /** A trial with only what identifies it. */
 const bare = { protocolSection: { identificationModule: { nctId: "NCT00000002" } } };
 
-const gateway = mockGateway<GenericGatewayContext>({
+const gateway = contextWith({
   clinicalTrials: {
     getVersion: async () => ({ apiVersion: "2.0.5", dataTimestamp: "2026-07-24T09:00:05" }),
     searchStudies: async () => ({ studies: [full, bare], totalCount: 2 }),
@@ -79,12 +82,20 @@ describe("the published schemas", () => {
   });
 });
 
+describe("dist/manifest.json", () => {
+  // It is written by hand, so a function can't be added, renamed or dropped in one place alone.
+  it("lists exactly the functions wasm/handlers.ts exports", () => {
+    expect(manifest.entries.map((e) => e.name).sort()).toEqual(Object.keys(handlers).sort());
+    expect(new Set(manifest.entries.map((e) => e.namespace))).toEqual(new Set(["whatsbeentried"]));
+  });
+});
+
 describe("each handler's call and reply, against its own schema", () => {
   it.each([
-    ["searchByDisease", { queries: ["Long COVID"] }, () => searchByDisease(gateway, { queries: ["Long COVID"] })],
+    ["searchByDisease", { queries: ["Long COVID"] }, () => searchByDisease({ queries: ["Long COVID"] }, gateway)],
     ["detailsByNctIds", { nctIds: ["NCT00000001", "NCT00000002"] },
-      () => detailsByNctIds(gateway, { nctIds: ["NCT00000001", "NCT00000002"] })],
-    ["publicationsByPmid", { pmids: ["1", "2"] }, () => publicationsByPmid(gateway, { pmids: ["1", "2"] })],
+      () => detailsByNctIds({ nctIds: ["NCT00000001", "NCT00000002"] }, gateway)],
+    ["publicationsByPmid", { pmids: ["1", "2"] }, () => publicationsByPmid({ pmids: ["1", "2"] }, gateway)],
   ] as const)("%s", async (name, args, call) => {
     const e = entry(name);
     expect(admitted(e.inputSchema, args), "input").toEqual([]);
