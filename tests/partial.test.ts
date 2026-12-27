@@ -129,9 +129,9 @@ describe("a search over the size limit", () => {
 });
 
 describe("a search over the reading limit, which stands in for time", () => {
-  // 100 trials of 80 sites are estimated at 750,000 bytes, a quarter of what one call may read.
+  // A request for 100 trials of 76 sites is estimated at 750,000 bytes, a quarter of what one call may read.
   it("asks for no page that would pass the limit", async () => {
-    const { ctx, searchStudies } = registry({ Cancer: 5_000 }, { sites: 80 });
+    const { ctx, searchStudies } = registry({ Cancer: 5_000 }, { sites: 76 });
     const [run] = await searchByDisease({ queries: ["Cancer"] }, ctx);
     expect(searchStudies).toHaveBeenCalledTimes(4);
     expect(ids(run!)).toEqual(firstIds(400));
@@ -143,21 +143,31 @@ describe("a search over the reading limit, which stands in for time", () => {
   });
 
   it("gives each query its turn", async () => {
-    const { ctx } = registry({ Cancer: 5_000, Diabetes: 5_000, Asthma: 5_000 }, { sites: 80 });
+    const { ctx } = registry({ Cancer: 5_000, Diabetes: 5_000, Asthma: 5_000 }, { sites: 76 });
     const runs = await searchByDisease({ queries: ["Cancer", "Diabetes", "Asthma"] }, ctx);
-    expect(runs.map((run) => run.recordsFetched)).toEqual([100, 150, 150]);
+    expect(runs.map((run) => run.recordsFetched)).toEqual([100, 100, 150]);
   });
 
-  it("keeps many queries under the 256 calls the host allows", async () => {
+  // Each request takes about 0.3 seconds however little it reads, so 100 of them take a third of the 90.
+  it("keeps many queries near 100 requests, every one of them read", async () => {
     const queries = Array.from({ length: 50 }, (_, i) => `Disease ${i}`);
     const { ctx, searchStudies } = registry(Object.fromEntries(queries.map((q) => [q, 5_000])));
     const runs = await searchByDisease({ queries }, ctx);
-    expect(searchStudies.mock.calls.length + 1).toBeLessThanOrEqual(256);
+    expect(searchStudies.mock.calls.length).toBeLessThanOrEqual(100);
     expect(runs.every((run) => run.recordsFetched > 0 && run.coverage[0]!.state === "PARTIAL_LIMIT")).toBe(true);
   });
 
-  it("passes on the requests that small queries leave", async () => {
-    const rare = Array.from({ length: 19 }, (_, i) => `Rare ${i}`);
+  it("stops under the 256 calls the host allows when there are more queries than that", async () => {
+    const queries = Array.from({ length: 300 }, (_, i) => `Disease ${i}`);
+    const { ctx, searchStudies } = registry(Object.fromEntries(queries.map((q) => [q, 5_000])));
+    const runs = await searchByDisease({ queries }, ctx);
+    expect(searchStudies.mock.calls.length).toBeLessThanOrEqual(100);
+    expect(bytes(runs)).toBeLessThanOrEqual(950_000);
+    expect(runs.at(-1)!.coverage[0]!.detail).toMatch(/^This search was not read/);
+  });
+
+  it("passes on the reading that small queries leave", async () => {
+    const rare = Array.from({ length: 9 }, (_, i) => `Rare ${i}`);
     const { ctx } = registry({ ...Object.fromEntries(rare.map((q) => [q, 3])), Cancer: 17_134 }, { title: "x".repeat(1_000) });
     const runs = await searchByDisease({ queries: [...rare, "Cancer"] }, ctx);
     expect(runs.slice(0, -1).every((run) => run.coverage[0]!.state === "COMPLETE")).toBe(true);

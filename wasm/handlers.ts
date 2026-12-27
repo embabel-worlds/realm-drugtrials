@@ -48,11 +48,11 @@ const DEFAULT_PAGE_SIZE = 100;
 // 35 per MB of result, measured on a busy machine. So the time limit is a limit on what is read.
 /** UTF-8 bytes one call's whole result may take, across all its queries. */
 const RESULT_BYTES = 950_000;
-/** Bytes of registry records one call may read, across all its queries, as registryBytes estimates them. */
+/** Bytes one call may read, across all its queries: registryBytes of the records, and REQUEST_BYTES a request. */
 const READ_BYTES = 3_000_000;
-/** Registry requests one call may make, across all its queries: the host refuses a call's 257th, and the
- *  version takes one. */
-const REQUESTS = 250;
+/** What a registry request costs beside its records, in the same bytes: about 0.3 seconds. It also keeps a
+ *  call near 100 requests, under the 256 the host allows. */
+const REQUEST_BYTES = 30_000;
 /** Trials per registry request. Small, because the limits are only checked between requests. */
 const LARGEST_PAGE = 100;
 /** Trials the first requests of all queries ask for together, so that every query gets its turn. */
@@ -137,13 +137,11 @@ export async function searchByDisease(
   const runs: TrialSearchRunRecord[] = [];
   let resultLeft = RESULT_BYTES;
   let readLeft = READ_BYTES;
-  let requestsLeft = REQUESTS;
 
   for (const [index, query] of queries.entries()) {
     const queriesLeft = queries.length - index;
     const resultShare = Math.floor(resultLeft / queriesLeft);
     const readShare = Math.floor(readLeft / queriesLeft);
-    const requestShare = Math.floor(requestsLeft / queriesLeft);
     // What the run and its coverage take beside the trials: the query is in there four times, twice
     // percent-encoded, and the filters once.
     const roomForTrials = resultShare - (1_500 + 10 * utf8Bytes(query) + 2 * utf8Bytes(sourceFilters));
@@ -160,7 +158,7 @@ export async function searchByDisease(
       // Near the end of the room, ask only for as many trials as are likely to fit.
       const likelyToFit = trials.length ? Math.floor((room * trials.length) / (roomForTrials - room)) : pageSize;
       // A first page is read even when it may pass this query's share, but not the call's.
-      if (pages === 0 ? readLeft <= 0 : read + largestRead > readShare || pages >= requestShare) stopped = "time";
+      if (pages === 0 ? readLeft <= 0 : read + largestRead > readShare) stopped = "time";
       else if (pages >= maxPages) stopped = "pages";
       else if (likelyToFit < 1) stopped = "size";
       if (stopped) break;
@@ -183,7 +181,7 @@ export async function searchByDisease(
       trials.push(...fitting.records);
       room -= fitting.bytes;
       if (fitting.records.length < page.length) stopped = "size";
-      const pageRead = registryBytes(studies);
+      const pageRead = REQUEST_BYTES + registryBytes(studies);
       read += pageRead;
       largestRead = Math.max(largestRead, pageRead);
       pageToken = response.nextPageToken;
@@ -192,7 +190,6 @@ export async function searchByDisease(
     } while (pageToken && !stopped && trials.length < (totalCount ?? Infinity));
     resultLeft -= resultShare - room;
     readLeft -= read;
-    requestsLeft -= pages;
 
     const capped = !!stopped;
     const runId = `clinicaltrials.gov:${encodeURIComponent(query)}:${version.dataTimestamp ?? retrievedAt}`;
