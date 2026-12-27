@@ -110,6 +110,11 @@ npm install
 npm run check
 ```
 
+The functions the producers call are in [`wasm/handlers.ts`](wasm/handlers.ts), over the plain record
+mapping in `wasm/lib/`. The host builds them to WebAssembly when the realm is installed, so there is no
+build step here and no compiled file to commit. `dist/manifest.json` is written by hand: it names each
+function with the inputs and results the host checks every call against, so change it with the function.
+
 Against an appliance with this realm and realm-research installed, `tests/verify.sh` reconciles every
 view and figure with ClinicalTrials.gov, PubMed and openFDA directly, and checks the call counts (all
 three sources are keyless):

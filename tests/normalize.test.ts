@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { classifyTrial } from "../src/lib/classify";
-import { normalizeDetail, normalizePubmed, normalizeStudy } from "../src/lib/normalize";
-import type { CtStudy } from "../src/lib/model";
+import { classifyTrial } from "../wasm/lib/classify.ts";
+import { normalizeDetail, normalizePubmed, normalizeStudy } from "../wasm/lib/normalize.ts";
+import type { CtStudy } from "../wasm/lib/model.ts";
 
 const study: CtStudy = {
   hasResults: false,

@@ -1,4 +1,5 @@
 name: drugtrials
+host: wasm
 description: |
   Clinical trials for a disease, live from ClinicalTrials.gov, with PubMed papers and FDA drug labels.
   WhatsBeenTried.org answers “what research exists for my disease, what happened to it, and what
@@ -6,7 +7,7 @@ description: |
   question needs, records how much of the registry each search covered, and never mirrors a registry.
   Sponsors, sites and investigators resolve to shared company, institution and researcher profiles
   through realm-research.
-version: 0.2.3
+version: 0.3.0
 author: Rod Johnson
 url: https://github.com/johnsonr/realm-drugtrials
 category: science

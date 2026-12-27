@@ -62,7 +62,7 @@ count. A deliberate page cap produces `PARTIAL_PAGE_CAP` in the data itself.
 
 ## What is persisted
 
-- Realm definitions and generated handler bundle.
+- Realm definitions, and the handlers the host builds from `wasm/handlers.ts` at install.
 - Optional tiny authored `DiseaseScope` examples.
 - Host caches for bounded source calls, according to policy.
 - A future Watch may retain a compact answer snapshot/diff with source identities.
@@ -73,7 +73,7 @@ data, article full text, or every historical version of every trial.
 ## Current host dependencies
 
 - Realm loading for types, APIs, producers, views, Lenses and Skills.
-- compiled TypeScript handler gateway;
+- TypeScript handlers run as WebAssembly, with the realm's APIs as their gateway;
 - staged Virtual Cypher with `brings`, batch keys, cache and cost buckets;
 - named-view expansion before Virtual Cypher planning;
 - Lens presentation and the authenticated headless invocation endpoint.

@@ -8,8 +8,13 @@
     "skipLibCheck": true,
     "isolatedModules": true,
     "verbatimModuleSyntax": true,
+    "noEmit": true,
+    // The host strips types and compiles nothing, so an enum or a namespace is an error here too.
+    // It also wants the .ts in an import of another file.
+    "erasableSyntaxOnly": true,
+    "allowImportingTsExtensions": true,
     "types": ["vitest/globals", "node"]
   },
-  "include": ["src/**/*.ts", "tests/**/*.ts"]
+  "include": ["wasm/**/*.ts", "tests/**/*.ts"]
 }
 
