@@ -132,17 +132,18 @@ export async function searchByDisease(
   const askedPages = Math.max(Number(args.maxPages) || DEFAULT_MAX_PAGES, 1);
   const pageSize = Math.min(askedSize, LARGEST_PAGE, Math.ceil(FIRST_PAGES / Math.max(queries.length, 1)));
   const maxPages = Math.ceil((askedSize * askedPages) / pageSize);
-  const requestShare = Math.floor(REQUESTS / queries.length);
   const version = await api.getVersion({});
   const retrievedAt = new Date().toISOString();
   const runs: TrialSearchRunRecord[] = [];
   let resultLeft = RESULT_BYTES;
   let readLeft = READ_BYTES;
+  let requestsLeft = REQUESTS;
 
   for (const [index, query] of queries.entries()) {
     const queriesLeft = queries.length - index;
     const resultShare = Math.floor(resultLeft / queriesLeft);
     const readShare = Math.floor(readLeft / queriesLeft);
+    const requestShare = Math.floor(requestsLeft / queriesLeft);
     // What the run and its coverage take beside the trials: the query is in there four times, twice
     // percent-encoded, and the filters once.
     const roomForTrials = resultShare - (1_500 + 10 * utf8Bytes(query) + 2 * utf8Bytes(sourceFilters));
@@ -191,6 +192,7 @@ export async function searchByDisease(
     } while (pageToken && !stopped && trials.length < (totalCount ?? Infinity));
     resultLeft -= resultShare - room;
     readLeft -= read;
+    requestsLeft -= pages;
 
     const capped = !!stopped;
     const runId = `clinicaltrials.gov:${encodeURIComponent(query)}:${version.dataTimestamp ?? retrievedAt}`;

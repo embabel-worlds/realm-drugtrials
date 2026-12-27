@@ -56,6 +56,30 @@ describe("a search that ends exactly at a limit", () => {
   });
 });
 
+describe("a search whose total the registry does not report", () => {
+  const untotalled = (total: number) => {
+    const { ctx, searchStudies } = registry({ Asthma: total });
+    const search = searchStudies.getMockImplementation()!;
+    searchStudies.mockImplementation(async (args) => ({ ...await search(args), totalCount: undefined }) as never);
+    return ctx;
+  };
+
+  it("reads to the last page", async () => {
+    const [run] = await searchByDisease({ queries: ["Asthma"] }, untotalled(250));
+    expect(run).toMatchObject({ capped: false, recordsFetched: 250, sourceTotal: undefined });
+    expect(run!.coverage[0]!.state).toBe("COMPLETE");
+  });
+
+  it("says there are more when it stops early, without a number", async () => {
+    const [run] = await searchByDisease({ queries: ["Asthma"], maxPages: 2 }, untotalled(250));
+    expect(run!.coverage[0]).toMatchObject({ state: "PARTIAL_PAGE_CAP", recordsFetched: 200 });
+    expect(run!.coverage[0]!.detail).toBe(
+      "Read 200 matching trials, the most recently updated first. It stopped at the page limit it was given. " +
+      "The registry has more matching trials. Narrow the search to see more of them.",
+    );
+  });
+});
+
 describe("a search over the size limit", () => {
   // Three bytes a character: counted as characters, this would pass the limit three times over.
   const title = "乳".repeat(1_000);
@@ -130,6 +154,15 @@ describe("a search over the reading limit, which stands in for time", () => {
     const runs = await searchByDisease({ queries }, ctx);
     expect(searchStudies.mock.calls.length + 1).toBeLessThanOrEqual(256);
     expect(runs.every((run) => run.recordsFetched > 0 && run.coverage[0]!.state === "PARTIAL_LIMIT")).toBe(true);
+  });
+
+  it("passes on the requests that small queries leave", async () => {
+    const rare = Array.from({ length: 19 }, (_, i) => `Rare ${i}`);
+    const { ctx } = registry({ ...Object.fromEntries(rare.map((q) => [q, 3])), Cancer: 17_134 }, { title: "x".repeat(1_000) });
+    const runs = await searchByDisease({ queries: [...rare, "Cancer"] }, ctx);
+    expect(runs.slice(0, -1).every((run) => run.coverage[0]!.state === "COMPLETE")).toBe(true);
+    expect(runs.at(-1)!.coverage[0]!.detail).toContain("That is all that fits in one answer.");
+    expect(bytes(runs)).toBeGreaterThan(900_000);
   });
 
   it("says so when a query was never reached", async () => {
