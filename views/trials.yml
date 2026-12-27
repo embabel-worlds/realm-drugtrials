@@ -5,8 +5,9 @@
 - name: DiseaseTrialRuns
   description: >-
     The live ClinicalTrials.gov search for one disease expression, as a node. Its trials (RETURNED) and
-    coverage (HAS_COVERAGE) are reachable from it. One search per call, up to 10,000 trials; when the
-    sweep hits that cap its coverage says PARTIAL_PAGE_CAP.
+    coverage (HAS_COVERAGE) are reachable from it. One search per call. A broad disease has more
+    trials than one answer holds: then it has the most recently updated ones, roughly 250 to 700, and
+    its coverage is PARTIAL_LIMIT and says how many are missing.
   outputLabel: TrialSearchRun
   params:
     registryQuery:
@@ -19,9 +20,9 @@
 
 - name: DiseaseTrials
   description: >-
-    The registered trials for one disease expression, as nodes to traverse further. Bounded by the
-    search's cap of 10,000 trials; covers only the expression given, never related conditions it does
-    not name. For a table use TrialLandscape.
+    The registered trials for one disease expression, as nodes to traverse further. For a broad
+    disease only the most recently updated ones, roughly 250 to 700; TrialCoverage says how many are
+    missing. Covers only the expression given, never related conditions it does not name. For a table use TrialLandscape.
   outputLabel: ClinicalTrial
   params:
     registryQuery:
@@ -49,9 +50,10 @@
 
 - name: TrialLandscape
   description: >-
-    Every registered trial for one disease, one row each, with search coverage. Current registry
-    fields only, newest-updated first; at most 10,000 trials, and when coverageState is
-    PARTIAL_PAGE_CAP the list is not the whole registry answer. No protocol detail or publications.
+    Registered trials for one disease, one row each, with search coverage. Current registry fields
+    only, newest-updated first. All of them when coverageState is COMPLETE; a broad disease gives the
+    most recently updated ones, roughly 250 to 700, and coverageDetail says how many are missing. No
+    protocol detail or publications.
   params:
     registryQuery:
       type: string
@@ -73,7 +75,8 @@
   description: >-
     Completed trials for a disease with no results posted to the registry. An investigation queue,
     not a legal finding: results may be published elsewhere, and trials that are terminated, still
-    running or exempt are left out. Oldest completion first.
+    running or exempt are left out. Oldest completion first. For a broad disease it looks only at the most
+    recently updated completed trials, roughly 250 to 700, so old ones can be missing.
   params:
     registryQuery:
       type: string
@@ -91,7 +94,7 @@
   description: >-
     Trials for a disease recruiting now with a site in one country. Only overallStatus RECRUITING:
     not-yet-recruiting and invitation-only trials are left out. The country must be spelled as the
-    registry spells it.
+    registry spells it. When very many match, only the most recently updated ones, roughly 250 to 700.
   params:
     registryQuery:
       type: string

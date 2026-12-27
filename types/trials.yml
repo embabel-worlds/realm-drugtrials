@@ -23,24 +23,25 @@
     dataTimestamp: "When the registry's dataset was last refreshed, as its /version reports it: ISO date-time in the registry's own clock, with no zone."
     retrievedAt: "System clock when this search ran, ISO-8601 UTC with milliseconds (e.g. 2026-07-24T09:00:05.123Z)."
     sourceTotal: { type: int, description: "Count of trials (unit: trials) the registry said match the query and its pushed filters; absent when it did not report one." }
-    recordsFetched: { type: int, description: "Trials actually fetched and normalized (unit: trials); below sourceTotal when capped is true." }
-    pagesFetched: { type: int, description: "Registry result pages read for this search, up to 1000 trials each; the producer stops at 10." }
-    capped: { type: boolean, description: "True when the page cap stopped the sweep with more registry pages left, so the trials returned are not the whole answer." }
+    recordsFetched: { type: int, description: "Trials actually fetched and normalized (unit: trials); below sourceTotal when capped is true. They are the most recently updated ones." }
+    pagesFetched: { type: int, description: "Registry result pages read for this search, up to 100 trials each." }
+    capped: { type: boolean, description: "True when the search stopped before the registry's last page, so the trials returned are not the whole answer; the coverage detail says why." }
   virtualJoins:
     - anchorLabel: DiseaseScope
       relationship: HAS_TRIAL_SEARCH
       description: >-
         One disease scope to the live registry search for it: one ClinicalTrials.gov sweep per scope
-        (up to 10 pages of 1000 trials), cached six hours. Traverse it, then RETURNED, for the trials of
-        a disease; HAS_COVERAGE says whether that list is complete. Filters on the trials' status,
+        (the most recently updated trials, roughly 250 to 700 of them at most), cached six hours.
+        Traverse it, then RETURNED, for the trials of a disease; HAS_COVERAGE says whether that list is
+        complete and how many trials it leaves out. Filters on the trials' status,
         study type, sex, eligibility, phase and country are pushed into the search.
       keyField: registryQuery
       recordKeyField: matchedFor
       producer: trialsByDisease
       maxAnchors: 4
-      # Must not re-truncate below the producer's sweep: the handler can now return up to
-      # pageSize*maxPages trials for a disease, and a ceiling under that would drop rows the
-      # coverage declaration says were fetched.
+      # Must not re-truncate below the producer's sweep: a ceiling under what the handler returns
+      # would drop rows the coverage declaration says were fetched. It returns at most
+      # 2,000 trials per disease, and in practice fewer: about 1 MB per call.
       maxFanoutTotal: 10000
       brings:
         - childType: ClinicalTrial
@@ -56,19 +57,19 @@
   userAnchor: false
   description: |
     One coverage note for one registry search, identified by coverageId: what the search fetched and
-    whether it reached every matching trial. Read it before quoting a count: PARTIAL_PAGE_CAP means the
-    trial list is a prefix of the registry's answer, not all of it.
+    whether it reached every matching trial. Read it before quoting a count: in either PARTIAL state
+    the trial list is the most recently updated part of the registry's answer, not all of it.
   properties:
     coverageId: { identity: true, description: "The search run's runId followed by :coverage; one coverage note per run." }
     scopeQuery: "The exact Essie condition expression sent to the registry for this search."
     source: "The registry searched; always ClinicalTrials.gov."
     state:
-      values: [COMPLETE, PARTIAL_PAGE_CAP]
-      description: "COMPLETE: every page the registry returned was read. PARTIAL_PAGE_CAP: the sweep stopped at its page cap with more pages left."
-    detail: "One sentence for a person: how many pages and trials were read, and whether more existed."
+      values: [COMPLETE, PARTIAL_PAGE_CAP, PARTIAL_LIMIT]
+      description: "COMPLETE: every page the registry returned was read. PARTIAL_LIMIT: more trials match than one answer can hold (about 1 MB) or read in time, the usual case for a broad disease. PARTIAL_PAGE_CAP: the search stopped at the page limit it was given."
+    detail: "For a person: how many trials were read, of how many, and when some are missing, which ones were read, why the search stopped and how many are left out."
     sourceTotal: { type: int, description: "Count of trials (unit: trials) the registry reported as matching; absent when it reported none." }
     recordsFetched: { type: int, description: "Trials actually fetched (unit: trials); equals sourceTotal when state is COMPLETE." }
-    pagesFetched: { type: int, description: "Registry result pages read, up to 1000 trials each; at the cap of 10 when state is PARTIAL_PAGE_CAP." }
+    pagesFetched: { type: int, description: "Registry result pages read, up to 100 trials each." }
     dataTimestamp: "When the registry's dataset was last refreshed: ISO date-time in the registry's own clock, with no zone."
     retrievedAt: "System clock when the search ran, ISO-8601 UTC with milliseconds."
 

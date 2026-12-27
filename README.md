@@ -18,7 +18,8 @@ legal-compliance determination, or evidence that an intervention works.
 
 - live ClinicalTrials.gov v2 condition search with paging and source `dataTimestamp`;
 - current trial status, phase, sponsor, intervention, country, dates and results-section presence;
-- explicit `COMPLETE` / `PARTIAL_PAGE_CAP` coverage declarations;
+- explicit coverage: `COMPLETE`, or `PARTIAL_LIMIT` / `PARTIAL_PAGE_CAP` with how many trials are missing
+  (a broad disease returns its most recently updated trials, roughly 250 to 700);
 - current protocol detail with brought outcome and registered-reference subgraphs;
 - batched PubMed ESummary resolution for PMID-bearing trial references;
 - deterministic, conservatively worded registry signals;

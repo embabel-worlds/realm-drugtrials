@@ -1,3 +1,5 @@
+import { fittingPrefix, partialDetail, registryBytes, utf8Bytes } from "./lib/budget.ts";
+import type { StopReason } from "./lib/budget.ts";
 import { normalizeDetail, normalizePubmed, normalizeStudy } from "./lib/normalize.ts";
 import type {
   ClinicalTrialRecord,
@@ -22,6 +24,7 @@ interface TrialGateway {
       "query.term"?: string;
       "filter.ids"?: string;
       pageSize: number;
+      sort?: string;
       countTotal?: boolean;
       fields?: string;
       pageToken?: string;
@@ -32,14 +35,29 @@ interface TrialGateway {
   };
 }
 
-// Defaults only. Both are overridable per call — the producer declares them in
-// `producers/trials.yml`, so an installation tunes depth without editing this file.
-// ClinicalTrials.gov permits pageSize up to 1000, so the default sweep reaches 10,000
-// records: enough that a normal disease landscape completes rather than being truncated
-// at an arbitrary number. Me paces the calls against the declared `2/sec` cost bucket and
-// backs off on 429, so depth costs time, not correctness.
-const DEFAULT_MAX_PAGES = 10;
-const DEFAULT_PAGE_SIZE = 1000;
+// Defaults only: both are overridable per call. Together they ask for up to 2,000 trials, more than one
+// result can hold, so in practice the limits below decide where a broad search stops.
+const DEFAULT_MAX_PAGES = 20;
+const DEFAULT_PAGE_SIZE = 100;
+
+// The host refuses a result over 1 MiB (1,048,576 bytes) and stops a call after 90 seconds, and either
+// one loses every trial already read. So a search stops itself first and says what it left out.
+//
+// The runtime's clock stands still during a call (Date.now() keeps the time the call started), so time
+// can't be measured. What takes the time is text: about 10 seconds per MB of registry records read and
+// 35 per MB of result, measured on a busy machine. So the time limit is a limit on what is read.
+/** UTF-8 bytes one call's whole result may take, across all its queries. */
+const RESULT_BYTES = 950_000;
+/** Bytes of registry records one call may read, across all its queries, as registryBytes estimates them. */
+const READ_BYTES = 3_000_000;
+/** Trials per registry request. Small, because the limits are only checked between requests. */
+const LARGEST_PAGE = 100;
+/** Trials the first requests of all queries ask for together, so that every query gets its turn. */
+const FIRST_PAGES = 150;
+
+/** The registry's own order is arbitrary. This one makes a partial answer the newest part of the whole. */
+const NEWEST_UPDATED_FIRST = "LastUpdatePostDate:desc";
+
 const LANDSCAPE_FIELDS = [
   "NCTId", "BriefTitle", "OfficialTitle", "OverallStatus", "WhyStopped",
   "StartDate", "PrimaryCompletionDate", "CompletionDate", "StudyFirstPostDate",
@@ -61,7 +79,9 @@ export interface TrialCoverageRecord {
    *  because a filtered count is not a total: without it, "113 trials" reads as the whole landscape. */
   sourceFilters?: string;
   source: string;
-  state: "COMPLETE" | "PARTIAL_PAGE_CAP";
+  /** PARTIAL_PAGE_CAP: stopped at the caller's own maxPages. PARTIAL_LIMIT: stopped at what one call can
+   *  return, by size or by time. `detail` says which, and how many trials are missing. */
+  state: "COMPLETE" | "PARTIAL_PAGE_CAP" | "PARTIAL_LIMIT";
   detail: string;
   sourceTotal?: number;
   recordsFetched: number;
@@ -86,8 +106,10 @@ export interface TrialSearchRunRecord {
 
 /**
  * Search ClinicalTrials.gov for each disease query, paging without mirroring the
- * registry. A source error throws: callers receive an explicit producer failure,
- * never a misleading empty answer.
+ * registry. Trials come most recently updated first. A search too broad for one call returns
+ * the trials that fit and says in `coverage` how many it left out. Each query may use an even share of
+ * the limits still left, so one broad query cannot leave the next with nothing. A source error
+ * throws: callers receive an explicit producer failure, never a misleading empty answer.
  */
 export async function searchByDisease(
   args: { queries: string[]; pageSize?: number; maxPages?: number; sourceFilters?: string },
@@ -100,47 +122,81 @@ export async function searchByDisease(
   // cost differs. An unresolved placeholder means no substitution happened; treat it as absent rather
   // than sending it to the registry as a literal search term.
   const sourceFilters = (args.sourceFilters ?? "").includes("{filters}") ? "" : (args.sourceFilters ?? "").trim();
-  // Clamped to what the source accepts, so a mis-set config degrades to a legal call
-  // rather than a 400 that reads as "no trials exist".
-  const pageSize = Math.min(Math.max(Number(args.pageSize) || DEFAULT_PAGE_SIZE, 1), 1000);
-  const maxPages = Math.max(Number(args.maxPages) || DEFAULT_MAX_PAGES, 1);
+  const queries = [...new Set(args.queries.map((q) => q.trim()).filter(Boolean))];
+  // The caller's pageSize and maxPages say how many trials to read, up to what the source accepts per
+  // page. The requests themselves are kept small.
+  const askedSize = Math.min(Math.max(Number(args.pageSize) || DEFAULT_PAGE_SIZE, 1), 1000);
+  const askedPages = Math.max(Number(args.maxPages) || DEFAULT_MAX_PAGES, 1);
+  const pageSize = Math.min(askedSize, LARGEST_PAGE, Math.ceil(FIRST_PAGES / Math.max(queries.length, 1)));
+  const maxPages = Math.ceil((askedSize * askedPages) / pageSize);
   const version = await api.getVersion({});
   const retrievedAt = new Date().toISOString();
   const runs: TrialSearchRunRecord[] = [];
+  let resultLeft = RESULT_BYTES;
+  let readLeft = READ_BYTES;
 
-  for (const query of [...new Set(args.queries.map((q) => q.trim()).filter(Boolean))]) {
+  for (const [index, query] of queries.entries()) {
+    const queriesLeft = queries.length - index;
+    const resultShare = Math.floor(resultLeft / queriesLeft);
+    const readShare = Math.floor(readLeft / queriesLeft);
+    // What the run and its coverage take beside the trials: the query is in there four times, twice
+    // percent-encoded, and the filters once.
+    const roomForTrials = resultShare - (1_500 + 10 * utf8Bytes(query) + 2 * utf8Bytes(sourceFilters));
+
     const trials: ClinicalTrialRecord[] = [];
     let pageToken: string | undefined;
     let totalCount: number | undefined;
     let pages = 0;
+    let room = roomForTrials;
+    let read = 0;
+    let largestRead = 0;
+    let stopped: StopReason | undefined;
     do {
+      // Near the end of the room, ask only for as many trials as are likely to fit.
+      const likelyToFit = trials.length ? Math.floor((room * trials.length) / (roomForTrials - room)) : pageSize;
+      // A first page is read even when it may pass this query's share, but not the call's.
+      if (pages === 0 ? readLeft <= 0 : read + largestRead > readShare) stopped = "time";
+      else if (pages >= maxPages) stopped = "pages";
+      else if (likelyToFit < 1) stopped = "size";
+      if (stopped) break;
       const response = await api.searchStudies({
         "query.cond": query,
         ...(sourceFilters ? { "query.term": sourceFilters } : {}),
-        pageSize,
+        pageSize: Math.min(pageSize, likelyToFit),
+        sort: NEWEST_UPDATED_FIRST,
         countTotal: pages === 0,
         fields: LANDSCAPE_FIELDS,
         ...(pageToken ? { pageToken } : {}),
       });
       if (pages === 0) totalCount = response.totalCount;
-      trials.push(...(response.studies ?? []).flatMap((s) => {
+      const studies = response.studies ?? [];
+      const page = studies.flatMap((s) => {
         const normalized = normalizeStudy(s);
         return normalized ? [normalized] : [];
-      }));
+      });
+      const fitting = fittingPrefix(page, room);
+      trials.push(...fitting.records);
+      room -= fitting.bytes;
+      if (fitting.records.length < page.length) stopped = "size";
+      const pageRead = registryBytes(studies);
+      read += pageRead;
+      largestRead = Math.max(largestRead, pageRead);
       pageToken = response.nextPageToken;
       pages += 1;
-    } while (pageToken && pages < maxPages);
+    } while (pageToken && !stopped);
+    resultLeft -= resultShare - room;
+    readLeft -= read;
 
-    const capped = !!pageToken;
+    const capped = !!stopped;
     const runId = `clinicaltrials.gov:${encodeURIComponent(query)}:${version.dataTimestamp ?? retrievedAt}`;
     const coverage: TrialCoverageRecord = {
       coverageId: `${runId}:coverage`,
       scopeQuery: query,
       sourceFilters: sourceFilters || undefined,
       source: "ClinicalTrials.gov",
-      state: capped ? "PARTIAL_PAGE_CAP" : "COMPLETE",
-      detail: capped
-        ? `Stopped after ${pages} pages (${trials.length} records); more source pages existed.`
+      state: !stopped ? "COMPLETE" : stopped === "pages" ? "PARTIAL_PAGE_CAP" : "PARTIAL_LIMIT",
+      detail: stopped
+        ? partialDetail(stopped, trials.length, totalCount)
         : `Fetched every page returned for this query (${trials.length} records).`,
       sourceTotal: totalCount,
       recordsFetched: trials.length,

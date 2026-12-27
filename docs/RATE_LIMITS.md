@@ -11,8 +11,9 @@ every keystroke, or tries to crawl whole registries.
 The [official API page](https://clinicaltrials.gov/data-api/api) documents API v2, a weekday data
 refresh, pagination and up to 1,000 studies per page. It does not currently publish a simple
 requests-per-second quota on that page. The Realm therefore uses a conservative shared
-`clinicaltrials` budget of 2 requests/second, 100 records/page and at most five pages per disease
-scope in v0.1. The cap is reported as partial coverage rather than hidden.
+`clinicaltrials` budget of 2 requests/second, 100 trials per page and at most 20 pages per disease
+scope. One answer holds about 1 MB, so a broad search stops earlier, at roughly 250 to 700 trials (4 to 9
+pages), most recently updated first. What is missing is reported as partial coverage rather than hidden.
 Landscape calls also use a response field mask; full protocol/results payloads are fetched only
 for a selected NCT id.
 
@@ -35,6 +36,7 @@ and run only when the question requests funding evidence.
 |---|---:|---:|
 | Disease landscape, ≤100 matches | version + 1 search page | 0 |
 | Disease landscape, 101–500 matches | version + 2–5 pages | 0 |
+| Broader disease landscape, partial | version + usually 4–9 pages | 0 |
 | Open one selected trial | 1 detail call | 0–1 batched reference call |
 | Repeat within TTL | normally 0 source calls | normally 0 source calls |
 

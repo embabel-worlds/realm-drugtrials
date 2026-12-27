@@ -115,9 +115,9 @@
     <h3>The data, and how fresh it is</h3>
     <p>Nothing here is a copy. Each search asks ClinicalTrials.gov for the disease you typed, live, after
     rewriting your words into the registry's own search syntax; the answer is held for six hours, and the
-    registry's own data timestamp is shown beside it. A search reads up to ten pages of 1,000 trials, and
-    when the registry has more it says so (coverage <code>PARTIAL_PAGE_CAP</code>) rather than presenting a
-    prefix as the whole. Status, age-cohort and "open to" filters are sent to the registry, so a narrowed
+    registry's own data timestamp is shown beside it. A search returns every matching trial
+    when they fit in one answer. A broad disease has more, so you get the most recently updated ones, roughly
+    250 to 700, and the page says how many are missing (coverage <code>PARTIAL_LIMIT</code>). Status, age-cohort and "open to" filters are sent to the registry, so a narrowed
     search fetches only the trials it shows. Sponsors resolve to company profiles through realm-research.</p>
     <h3>The queries that run</h3>
     <p><b>Landscape</b> (lens <code>trial-landscape</code>, over the view <code>DiseaseTrialRuns</code>):</p>
@@ -138,8 +138,8 @@ MATCH (run)-[:RETURNED]-&gt;(trial:ClinicalTrial)
 OPTIONAL MATCH (trial)-[:SPONSORED_BY]-&gt;(company:CorporateEntity)
 RETURN trial.nctId, trial.sponsor, trial.sponsorClass, company.ultimateOwner, company.country, company.industry</code></pre>
     <h3>What an empty panel means</h3>
-    <p>An empty trial list means the registry holds no trial matching the disease and the filters you set,
-    not that no research exists: other registries and unregistered work are not searched. A failed search
+    <p>When coverage is complete, an empty trial list means the registry holds no trial matching the disease
+    and the filters you set, not that no research exists: other registries and unregistered work are not searched. A failed search
     shows an error, never an empty list. An empty sponsor-owner column means the sponsor's name could not
     be resolved to a company, not that it has no owner. An empty themes panel means there were no trials
     to characterise.</p>

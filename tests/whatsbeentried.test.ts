@@ -40,23 +40,27 @@ describe("live adapter orchestration", () => {
       searchStudies,
     } });
 
-    const [run] = await searchByDisease({ queries: ["Long COVID"], pageSize: 250, maxPages: 2 }, ctx);
+    const [run] = await searchByDisease({ queries: ["Long COVID"], pageSize: 25, maxPages: 2 }, ctx);
 
     expect(searchStudies).toHaveBeenCalledTimes(2);
-    expect(searchStudies).toHaveBeenNthCalledWith(1, expect.objectContaining({ pageSize: 250 }));
-    expect(run.coverage[0]).toMatchObject({ state: "PARTIAL_PAGE_CAP", pagesFetched: 2 });
+    expect(searchStudies).toHaveBeenNthCalledWith(1, expect.objectContaining({ pageSize: 25 }));
+    expect(run.capped).toBe(true);
+    expect(run.coverage[0]).toMatchObject({ state: "PARTIAL_PAGE_CAP", pagesFetched: 2, recordsFetched: 2, sourceTotal: 99 });
+    expect(run.coverage[0]!.detail).toContain("Read 2 of 99 matching trials");
   });
 
-  it("clamps a page size the source would reject", async () => {
-    const searchStudies = vi.fn().mockResolvedValueOnce({ studies: [ctStudy("NCT00000001")], totalCount: 1 });
+  it("reads as many trials as a large page size asks for, in small requests", async () => {
+    // 99999 is over what the source accepts, 1000, so one page of it is ten requests of 100.
+    const searchStudies = vi.fn().mockResolvedValue({ studies: [ctStudy("NCT00000001")], totalCount: 5000, nextPageToken: "more" });
     const ctx = contextWith({ clinicalTrials: {
       getVersion: vi.fn().mockResolvedValue({ apiVersion: "2.0.5", dataTimestamp: "2026-07-24T09:00:05" }),
       searchStudies,
     } });
 
-    await searchByDisease({ queries: ["Long COVID"], pageSize: 99999 }, ctx);
+    await searchByDisease({ queries: ["Long COVID"], pageSize: 99999, maxPages: 1 }, ctx);
 
-    expect(searchStudies).toHaveBeenNthCalledWith(1, expect.objectContaining({ pageSize: 1000 }));
+    expect(searchStudies).toHaveBeenCalledTimes(10);
+    expect(searchStudies).toHaveBeenNthCalledWith(1, expect.objectContaining({ pageSize: 100 }));
   });
 
   it("deduplicates selected ids and fetches them in one registry call", async () => {

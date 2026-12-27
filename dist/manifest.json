@@ -191,7 +191,7 @@
     {
       "namespace": "whatsbeentried",
       "name": "searchByDisease",
-      "description": "Search ClinicalTrials.gov for each disease query, paging without mirroring the registry. A source error throws: callers receive an explicit producer failure, never a misleading empty answer.",
+      "description": "Search ClinicalTrials.gov for each disease query, paging without mirroring the registry. Trials come most recently updated first. A search too broad for one call returns the trials that fit and says in `coverage` how many it left out. Each query may use an even share of the limits still left, so one broad query cannot leave the next with nothing. A source error throws: callers receive an explicit producer failure, never a misleading empty answer.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -430,7 +430,8 @@
                     "type": "string",
                     "enum": [
                       "COMPLETE",
-                      "PARTIAL_PAGE_CAP"
+                      "PARTIAL_PAGE_CAP",
+                      "PARTIAL_LIMIT"
                     ]
                   },
                   "detail": {

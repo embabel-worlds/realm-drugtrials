@@ -11,13 +11,10 @@
   # aggregate). echoKeyAs stamps the ORIGINAL key onto every record, so the join matches what the
   # caller asked while scopeQuery still reports what actually ran.
   echoKeyAs: matchedFor
-  # Sweep depth, as CONFIG rather than a constant in the handler: raise for an exhaustive
-  # landscape, lower for a cheap look. Me merges these into every call and paces them
-  # against the `clinicaltrials` bucket below, so depth costs time, not correctness — and
-  # whatever is reached is declared in TrialCoverage rather than silently truncated.
+  # How many trials to read is not set here. One answer may hold about 1 MB and take 90 seconds, which is
+  # roughly 250 to 700 trials, and the handler stops itself there. The trials come most recently updated
+  # first, and TrialCoverage says how many were left out.
   args:
-    pageSize: 1000
-    maxPages: 10
     # The slot declared pushdown rules render into. Empty when the query had nothing pushable.
     sourceFilters: "{filters}"
   # Filters applied AT the registry rather than after fetching. Without these, narrowing a landscape to
