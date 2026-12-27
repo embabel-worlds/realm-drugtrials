@@ -1,6 +1,7 @@
 // WhatsBeenTried.org public workspace app.
 const $ = (selector) => document.querySelector(selector);
 const escapeHtml = (value) => String(value ?? "").replace(/[&<>'"]/g, (c) => ({"&":"&amp;","<":"&lt;",">":"&gt;","'":"&#39;",'"':"&quot;"}[c]));
+const count = (value) => Number(value).toLocaleString("en-US");
 const list = (value) => Array.isArray(value) ? value : [];
 
 function resultData(envelope) {
@@ -218,9 +219,10 @@ function render(result) {
   const trials = list(result.trials);
   const findings = list(result.findings);
   const summary = result.summary || {};
+  const partial = String(result.coverage?.state || "").startsWith("PARTIAL");
   const statuses = Object.entries(summary.byStatus || {}).sort((a,b) => b[1]-a[1]).slice(0, 4);
   const cards = [
-    [summary.matchingTrials ?? trials.length, "matching trials after filters"],
+    [summary.matchingTrials ?? trials.length, partial ? "trials listed here" : "matching trials after filters"],
     [summary.sourceMatches ?? trials.length, "records matched at source"],
     [trials.filter(t => t.hasResults).length, "with registry results"],
     [findings.length, "signals requiring attention"],
@@ -235,10 +237,18 @@ function render(result) {
   const findingRows = findings.slice(0, 30).map((f) => `
     <div class="finding"><b>${escapeHtml(f.nctId)} · ${escapeHtml(f.statement)}</b><p>${escapeHtml(f.basis)}</p></div>`).join("");
   const ledger = list(result.sourceLedger)[0] || {};
+  // A partial answer says so above the groups and charts, because they are drawn from the trials that were read.
+  const coverageNote = partial
+    ? `<div class="coverage"><strong>Not every matching trial is shown</strong><p>${escapeHtml(result.coverage.detail)} The groups, sponsors, map and timeline below are partial too.</p></div>`
+    : `<div class="coverage"><strong>Coverage: ${escapeHtml(result.coverage?.state || "UNKNOWN")}</strong><p>${escapeHtml(result.coverage?.detail || "No coverage statement returned.")}</p></div>`;
+  const lede = partial
+    ? `The registry holds ${count(summary.sourceMatches)} matching records. This search read ${count(result.coverage.recordsFetched)} of them, and ${count(trials.length)} are listed here.`
+    : `The current registry returned ${count(summary.sourceMatches ?? trials.length)} records; ${count(trials.length)} remain after the selected filters.`;
   $("#answer").innerHTML = `
     <section class="answer-main">
       <p class="answer-kicker">Live answer · distinctions preserved</p>
       <h2>${escapeHtml(result.question || "Clinical trial landscape")}</h2>
+      ${partial ? coverageNote : ""}
       <div id="themes" class="themes">
         <div class="themes-head">
           <p class="answer-kicker">How these trials group</p>
@@ -256,9 +266,9 @@ function render(result) {
       </div>
       <section id="geography" class="viz" hidden></section>
       <section id="timeline" class="viz" hidden></section>
-      <p class="lede">The current registry returned ${escapeHtml(summary.sourceMatches ?? trials.length)} records; ${escapeHtml(trials.length)} remain after the selected filters. Status describes conduct—not whether an intervention works.</p>
-      <div class="summary-cards">${cards.map(([n,label]) => `<div class="summary-card"><b>${escapeHtml(n)}</b><span>${escapeHtml(label)}</span></div>`).join("")}</div>
-      <div class="coverage"><strong>Coverage: ${escapeHtml(result.coverage?.state || "UNKNOWN")}</strong><p>${escapeHtml(result.coverage?.detail || "No coverage statement returned.")}</p></div>
+      <p class="lede">${lede} Status describes conduct—not whether an intervention works.</p>
+      <div class="summary-cards">${cards.map(([n,label]) => `<div class="summary-card"><b>${count(n)}</b><span>${escapeHtml(label)}</span></div>`).join("")}</div>
+      ${partial ? "" : coverageNote}
       <div class="trial-list">${trialRows || "<p>No matching trial records were returned for this scope.</p>"}</div>
       ${trials.length > 100 ? `<p class="ledger">Showing the first 100 of ${escapeHtml(trials.length)} normalized records.</p>` : ""}
       ${findingRows ? `<div class="findings"><p class="answer-kicker">Problems visible in the current record</p>${findingRows}</div>` : ""}

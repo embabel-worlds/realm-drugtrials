@@ -40,7 +40,7 @@ Every disease search creates a `TrialCoverage` record containing:
 - retrieval time;
 - source-reported total when present;
 - pages and records fetched;
-- complete versus deliberate-cap state; and
+- whether every matching trial was read, or the search stopped at a limit and how many it left out; and
 - a human-readable boundary.
 
 A request failure is not represented as coverage with zero records; it fails the producer. This is

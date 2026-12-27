@@ -4,7 +4,8 @@ description: |
   Who sponsors a disease's registered trials, counted by the company that ultimately OWNS the sponsor
   rather than by the name printed on the record — so subsidiaries of one owner are not counted as
   separate players. Names the registry's ownership data cannot resolve are reported as unresolved, never
-  folded into the totals as if they were.
+  folded into the totals as if they were. For a broad disease it counts only the most recently updated
+  trials, roughly 250 to 700; trial-landscape says how many are missing.
 params:
   - name: condition
     type: STRING
@@ -103,6 +104,6 @@ spec:
           ? `${unresolved.length} of ${rows.length} trials name a sponsor with no ownership record; each is counted under its own name.`
           : "Every named sponsor resolved to an ownership record.",
       },
-      basis: "Ownership comes from a public registry, never from a model. Counts are of the trials this query returned.",
+      basis: "Ownership comes from a public registry, never from a model. Counts are of the trials this query returned: for a broad disease, only the most recently updated ones.",
     };
     await gateway.lens.present({ content: JSON.stringify(result) });

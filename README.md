@@ -18,7 +18,8 @@ legal-compliance determination, or evidence that an intervention works.
 
 - live ClinicalTrials.gov v2 condition search with paging and source `dataTimestamp`;
 - current trial status, phase, sponsor, intervention, country, dates and results-section presence;
-- explicit `COMPLETE` / `PARTIAL_PAGE_CAP` coverage declarations;
+- explicit coverage: `COMPLETE`, or `PARTIAL_LIMIT` / `PARTIAL_PAGE_CAP` with how many trials are missing
+  (a broad disease returns its most recently updated trials, roughly 250 to 700);
 - current protocol detail with brought outcome and registered-reference subgraphs;
 - batched PubMed ESummary resolution for PMID-bearing trial references;
 - deterministic, conservatively worded registry signals;
@@ -54,8 +55,9 @@ gave, beside the four edges below.
 Status, sex, age cohort, phase and country filters are declared as pushdown rules, so narrowing a
 landscape scopes the fetch at ClinicalTrials.gov instead of pulling everything and discarding most of
 it — 723 trials fetched to keep 113 becomes a fetch of 113. Correctness does not depend on this:
-anything that cannot be pushed is still filtered graph-side, so the rows are the same either way and
-only the cost changes. `TrialCoverage.sourceFilters` records what was scoped at the source, because a
+anything that cannot be pushed is still filtered graph-side, so when coverage is complete the rows are
+the same either way and only the cost changes. When it is partial, such a filter narrows only the trials
+that were read. `TrialCoverage.sourceFilters` records what was scoped at the source, because a
 filtered count is not a total.
 
 ## Views and Lenses

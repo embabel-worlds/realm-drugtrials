@@ -44,6 +44,12 @@ paths:
         - name: pageToken
           in: query
           schema: { type: string }
+        - name: sort
+          in: query
+          description: >
+            Field and direction, e.g. `LastUpdatePostDate:desc`. Without it the registry's order is
+            arbitrary.
+          schema: { type: string }
         - name: countTotal
           in: query
           schema: { type: boolean, default: false }

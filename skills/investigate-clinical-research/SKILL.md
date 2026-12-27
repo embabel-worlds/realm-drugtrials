@@ -24,7 +24,10 @@ Use WhatsBeenTried.org for disease-first questions such as:
 4. Distinguish trial conduct status, registry-results presence, scientific outcome, safety and
    commercial program fate. The initial Realm establishes only the first two axes.
 5. State coverage and source time. If a producer fails or rate-limits, report source unavailability
-   or partial coverage. Never turn it into zero trials.
+   or partial coverage. Never turn it into zero trials. A broad disease returns only its most
+   recently updated trials, roughly 250 to 700: say how many were read of how many, take totals from
+   `sourceTotal`, and don't draw trends over time from the part that was read. Narrow by status,
+   phase, country or a more specific condition to reach the rest.
 6. Link consequential statements to ClinicalTrials.gov or PubMed. Do not provide medical advice.
 
 ## Language rules

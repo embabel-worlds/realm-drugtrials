@@ -84,7 +84,7 @@ spec:
     // Filters belong in the QUERY, not in a pass over the results. The engine renders a declared
     // predicate into the registry's own query language, so narrowing to recruiting trials fetches the
     // recruiting ones instead of fetching everything and discarding most of it. Whatever cannot be
-    // pushed is still applied graph-side, so the rows are identical either way — only the cost moves.
+    // pushed is still applied graph-side, so a complete search has the same rows either way — only the cost moves.
     //
     // A single status is an equality and pushes; several become an enumerated set, which the registry
     // has no single qualifier for, so that one stays graph-side by design.

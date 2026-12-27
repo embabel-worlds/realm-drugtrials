@@ -3,7 +3,8 @@ name: WhatsBeenTried.org — What Recurs
 description: |
   The semantic groups a disease's registered trials fall into, each with a real count of how many
   trials it holds and examples from it — grouped by the engine's cluster aggregate over the trial
-  titles themselves, never recalled by a model.
+  titles themselves, never recalled by a model. For a broad disease it reads only the most recently
+  updated trials, roughly 250 to 700; trial-landscape says how many are missing.
 params:
   - name: condition
     type: STRING
@@ -84,6 +85,6 @@ spec:
       clusters,
       digest,
       narrative,
-      basis: "Grouped by meaning from the titles this query returned; every size is a count of those trials, not an estimate.",
+      basis: "Grouped by meaning from the titles this query returned; every size is a count of those trials, not an estimate. For a broad disease they are only the most recently updated ones.",
     };
     await gateway.lens.present({ content: JSON.stringify(result) });
