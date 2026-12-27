@@ -55,8 +55,9 @@ gave, beside the four edges below.
 Status, sex, age cohort, phase and country filters are declared as pushdown rules, so narrowing a
 landscape scopes the fetch at ClinicalTrials.gov instead of pulling everything and discarding most of
 it — 723 trials fetched to keep 113 becomes a fetch of 113. Correctness does not depend on this:
-anything that cannot be pushed is still filtered graph-side, so the rows are the same either way and
-only the cost changes. `TrialCoverage.sourceFilters` records what was scoped at the source, because a
+anything that cannot be pushed is still filtered graph-side, so when coverage is complete the rows are
+the same either way and only the cost changes. When it is partial, such a filter narrows only the trials
+that were read. `TrialCoverage.sourceFilters` records what was scoped at the source, because a
 filtered count is not a total.
 
 ## Views and Lenses

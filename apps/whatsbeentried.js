@@ -1,6 +1,7 @@
 // WhatsBeenTried.org public workspace app.
 const $ = (selector) => document.querySelector(selector);
 const escapeHtml = (value) => String(value ?? "").replace(/[&<>'"]/g, (c) => ({"&":"&amp;","<":"&lt;",">":"&gt;","'":"&#39;",'"':"&quot;"}[c]));
+const count = (value) => Number(value).toLocaleString("en-US");
 const list = (value) => Array.isArray(value) ? value : [];
 
 function resultData(envelope) {
@@ -238,11 +239,11 @@ function render(result) {
   const ledger = list(result.sourceLedger)[0] || {};
   // A partial answer says so above the groups and charts, because they are drawn from the trials that were read.
   const coverageNote = partial
-    ? `<div class="coverage"><strong>Not every matching trial is shown</strong><p>${escapeHtml(result.coverage.detail)} The groups, sponsors, map and timeline below cover only the trials that were read.</p></div>`
+    ? `<div class="coverage"><strong>Not every matching trial is shown</strong><p>${escapeHtml(result.coverage.detail)} The groups, sponsors, map and timeline below are partial too.</p></div>`
     : `<div class="coverage"><strong>Coverage: ${escapeHtml(result.coverage?.state || "UNKNOWN")}</strong><p>${escapeHtml(result.coverage?.detail || "No coverage statement returned.")}</p></div>`;
   const lede = partial
-    ? `The registry holds ${escapeHtml(summary.sourceMatches)} matching records. This search read ${escapeHtml(result.coverage.recordsFetched)} of them, and ${escapeHtml(trials.length)} are listed here.`
-    : `The current registry returned ${escapeHtml(summary.sourceMatches ?? trials.length)} records; ${escapeHtml(trials.length)} remain after the selected filters.`;
+    ? `The registry holds ${count(summary.sourceMatches)} matching records. This search read ${count(result.coverage.recordsFetched)} of them, and ${count(trials.length)} are listed here.`
+    : `The current registry returned ${count(summary.sourceMatches ?? trials.length)} records; ${count(trials.length)} remain after the selected filters.`;
   $("#answer").innerHTML = `
     <section class="answer-main">
       <p class="answer-kicker">Live answer · distinctions preserved</p>
@@ -266,7 +267,7 @@ function render(result) {
       <section id="geography" class="viz" hidden></section>
       <section id="timeline" class="viz" hidden></section>
       <p class="lede">${lede} Status describes conduct—not whether an intervention works.</p>
-      <div class="summary-cards">${cards.map(([n,label]) => `<div class="summary-card"><b>${escapeHtml(n)}</b><span>${escapeHtml(label)}</span></div>`).join("")}</div>
+      <div class="summary-cards">${cards.map(([n,label]) => `<div class="summary-card"><b>${count(n)}</b><span>${escapeHtml(label)}</span></div>`).join("")}</div>
       ${partial ? "" : coverageNote}
       <div class="trial-list">${trialRows || "<p>No matching trial records were returned for this scope.</p>"}</div>
       ${trials.length > 100 ? `<p class="ledger">Showing the first 100 of ${escapeHtml(trials.length)} normalized records.</p>` : ""}

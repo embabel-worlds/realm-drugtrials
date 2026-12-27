@@ -21,8 +21,8 @@
   # recruiting trials still pulls every trial for the disease and discards most of them: 723 fetched to
   # keep 113. With them the registry returns the 113.
   #
-  # Correctness never depends on this. Anything not pushed is still filtered graph-side, so the rows are
-  # the same either way and only the cost changes — which is why a value that doesn't match its
+  # Correctness never depends on this. Anything not pushed is still filtered graph-side, so when coverage
+  # is complete the rows are the same either way and only the cost changes — which is why a value that doesn't match its
   # `valuePattern` is left to the graph instead of being pasted into an Essie expression it would break.
   # The patterns admit exactly the registry's own vocabularies (uppercase enum tokens, and plain names
   # for countries), so nothing user-shaped can reach the source as syntax.

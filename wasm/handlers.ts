@@ -50,6 +50,9 @@ const DEFAULT_PAGE_SIZE = 100;
 const RESULT_BYTES = 950_000;
 /** Bytes of registry records one call may read, across all its queries, as registryBytes estimates them. */
 const READ_BYTES = 3_000_000;
+/** Registry requests one call may make, across all its queries: the host refuses a call's 257th, and the
+ *  version takes one. */
+const REQUESTS = 250;
 /** Trials per registry request. Small, because the limits are only checked between requests. */
 const LARGEST_PAGE = 100;
 /** Trials the first requests of all queries ask for together, so that every query gets its turn. */
@@ -118,8 +121,8 @@ export async function searchByDisease(
   const api = ctx.gateway.clinicalTrials;
   // Filters the engine could push to the registry, already rendered as one Essie expression by the
   // producer's declared rules. Empty when the query carried nothing pushable — in which case the fetch
-  // is deliberately wide and the narrowing happens graph-side, so the answer is the same and only the
-  // cost differs. An unresolved placeholder means no substitution happened; treat it as absent rather
+  // is deliberately wide and the narrowing happens graph-side, so only the cost differs, unless the wide
+  // fetch meets the limits above and comes back partial. An unresolved placeholder means no substitution happened; treat it as absent rather
   // than sending it to the registry as a literal search term.
   const sourceFilters = (args.sourceFilters ?? "").includes("{filters}") ? "" : (args.sourceFilters ?? "").trim();
   const queries = [...new Set(args.queries.map((q) => q.trim()).filter(Boolean))];
@@ -129,6 +132,7 @@ export async function searchByDisease(
   const askedPages = Math.max(Number(args.maxPages) || DEFAULT_MAX_PAGES, 1);
   const pageSize = Math.min(askedSize, LARGEST_PAGE, Math.ceil(FIRST_PAGES / Math.max(queries.length, 1)));
   const maxPages = Math.ceil((askedSize * askedPages) / pageSize);
+  const requestShare = Math.floor(REQUESTS / queries.length);
   const version = await api.getVersion({});
   const retrievedAt = new Date().toISOString();
   const runs: TrialSearchRunRecord[] = [];
@@ -155,7 +159,7 @@ export async function searchByDisease(
       // Near the end of the room, ask only for as many trials as are likely to fit.
       const likelyToFit = trials.length ? Math.floor((room * trials.length) / (roomForTrials - room)) : pageSize;
       // A first page is read even when it may pass this query's share, but not the call's.
-      if (pages === 0 ? readLeft <= 0 : read + largestRead > readShare) stopped = "time";
+      if (pages === 0 ? readLeft <= 0 : read + largestRead > readShare || pages >= requestShare) stopped = "time";
       else if (pages >= maxPages) stopped = "pages";
       else if (likelyToFit < 1) stopped = "size";
       if (stopped) break;
@@ -183,7 +187,8 @@ export async function searchByDisease(
       largestRead = Math.max(largestRead, pageRead);
       pageToken = response.nextPageToken;
       pages += 1;
-    } while (pageToken && !stopped);
+      // The registry gives a token after a last page that is exactly full, so its total ends the search too.
+    } while (pageToken && !stopped && trials.length < (totalCount ?? Infinity));
     resultLeft -= resultShare - room;
     readLeft -= read;
 

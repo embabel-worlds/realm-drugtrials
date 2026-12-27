@@ -66,8 +66,8 @@ therefore reads the most recently updated trials first, up to 100 at a time, and
 because a function's clock stands still during a call: on a busy machine reading takes about 10
 seconds per MB, and the result 35. It returns what it read with coverage `PARTIAL_LIMIT`, the
 registry's total and the number missing. That is roughly 250 to 700 trials: records with many sites
-are the larger ones. Several diseases in one call each get an even share of the limits still left. A
-caller's own `maxPages` produces `PARTIAL_PAGE_CAP`.
+are the larger ones. Several diseases in one call each get an even share of the limits still left,
+and of the 250 registry requests one call may make (the host allows 256 calls). A caller's own `maxPages` produces `PARTIAL_PAGE_CAP`.
 
 ## What is persisted
 

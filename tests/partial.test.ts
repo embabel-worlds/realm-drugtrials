@@ -11,7 +11,7 @@ const HOST_RESULT_BYTES = 1_048_576;
 type Search = { "query.cond": string; pageSize: number; pageToken?: string; sort?: string };
 
 /** A registry holding `totals[query]` trials with titles of `title` and `sites` sites each. */
-function registry(totals: Record<string, number>, { title = "Trial", sites = 0 } = {}) {
+function registry(totals: Record<string, number>, { title = "Trial", sites = 0, tokenAfterFullPage = false } = {}) {
   const searchStudies = vi.fn(async (args: Search) => {
     const total = totals[args["query.cond"]]!;
     const from = Number(args.pageToken ?? 0);
@@ -23,7 +23,7 @@ function registry(totals: Record<string, number>, { title = "Trial", sites = 0 }
         contactsLocationsModule: { locations: Array(sites).fill({ facility: "Research Site", country: "Japan" }) },
       } })),
       ...(args.pageToken ? {} : { totalCount: total }),
-      ...(to < total ? { nextPageToken: String(to) } : {}),
+      ...(to < total || (tokenAfterFullPage && to - from === args.pageSize) ? { nextPageToken: String(to) } : {}),
     };
   });
   const getVersion = async () => ({ dataTimestamp: "2026-07-24T09:00:05" });
@@ -42,6 +42,17 @@ describe("a search within the limits", () => {
     expect(run).toMatchObject({ capped: false, sourceTotal: 683, recordsFetched: 683, pagesFetched: 7 });
     expect(run!.coverage[0]).toMatchObject({ state: "COMPLETE", sourceTotal: 683, recordsFetched: 683 });
     expect(searchStudies.mock.calls.map(([args]) => args.sort)).toEqual(Array(7).fill("LastUpdatePostDate:desc"));
+  });
+});
+
+describe("a search that ends exactly at a limit", () => {
+  // The registry gives a next-page token after a last page that is exactly full, and an empty page for it.
+  it("is complete, with nothing said to be missing", async () => {
+    const { ctx, searchStudies } = registry({ Asthma: 50 }, { tokenAfterFullPage: true });
+    const [run] = await searchByDisease({ queries: ["Asthma"], pageSize: 25, maxPages: 2 }, ctx);
+    expect(run).toMatchObject({ capped: false, sourceTotal: 50, recordsFetched: 50 });
+    expect(run!.coverage[0]!.state).toBe("COMPLETE");
+    expect(searchStudies).toHaveBeenCalledTimes(2);
   });
 });
 
@@ -111,6 +122,14 @@ describe("a search over the reading limit, which stands in for time", () => {
     const { ctx } = registry({ Cancer: 5_000, Diabetes: 5_000, Asthma: 5_000 }, { sites: 80 });
     const runs = await searchByDisease({ queries: ["Cancer", "Diabetes", "Asthma"] }, ctx);
     expect(runs.map((run) => run.recordsFetched)).toEqual([100, 150, 150]);
+  });
+
+  it("keeps many queries under the 256 calls the host allows", async () => {
+    const queries = Array.from({ length: 50 }, (_, i) => `Disease ${i}`);
+    const { ctx, searchStudies } = registry(Object.fromEntries(queries.map((q) => [q, 5_000])));
+    const runs = await searchByDisease({ queries }, ctx);
+    expect(searchStudies.mock.calls.length + 1).toBeLessThanOrEqual(256);
+    expect(runs.every((run) => run.recordsFetched > 0 && run.coverage[0]!.state === "PARTIAL_LIMIT")).toBe(true);
   });
 
   it("says so when a query was never reached", async () => {
