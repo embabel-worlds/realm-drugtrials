@@ -86,6 +86,49 @@ describe("live adapter orchestration", () => {
     } });
     await expect(searchByDisease({ queries: ["Long COVID"] }, ctx)).rejects.toThrow("429");
   });
+
+  it("propagates a failed detail or publication call too", async () => {
+    const ctx = contextWith({
+      clinicalTrials: { searchStudies: vi.fn().mockRejectedValue(new Error("502")) },
+      pubmed: { summarizePubmed: vi.fn().mockRejectedValue(new Error("429")) },
+    });
+    await expect(detailsByNctIds({ nctIds: ["NCT00000001"] }, ctx)).rejects.toThrow("502");
+    await expect(publicationsByPmid({ pmids: ["1"] }, ctx)).rejects.toThrow("429");
+  });
+
+  it("returns one run for each distinct query, in order", async () => {
+    const searchStudies = vi.fn().mockResolvedValue({ studies: [], totalCount: 0 });
+    const ctx = contextWith({ clinicalTrials: { getVersion: vi.fn().mockResolvedValue({}), searchStudies } });
+    const runs = await searchByDisease({ queries: [" Asthma ", "Asthma", "", "Lupus"] }, ctx);
+    expect(runs.map((run) => run.scopeQuery)).toEqual(["Asthma", "Lupus"]);
+    expect(searchStudies).toHaveBeenCalledTimes(2);
+  });
+
+  it("asks for more than 100 trials in chunks, and returns them all", async () => {
+    const searchStudies = vi.fn(async (args: { "filter.ids": string }) =>
+      ({ studies: args["filter.ids"].split(",").map(ctStudy) }));
+    const nctIds = Array.from({ length: 101 }, (_, i) => `NCT${String(i).padStart(8, "0")}`);
+    const detail = await detailsByNctIds({ nctIds }, contextWith({ clinicalTrials: { searchStudies } }));
+    expect(detail.map((d) => d.nctId)).toEqual(nctIds);
+    expect(searchStudies.mock.calls.map(([args]) => args["filter.ids"].split(",").length)).toEqual([100, 1]);
+  });
+
+  it("sends PubMed at most 200 ids", async () => {
+    const summarizePubmed = vi.fn().mockResolvedValue({ result: { uids: [] } });
+    const pmids = Array.from({ length: 201 }, (_, i) => String(i + 1));
+    await publicationsByPmid({ pmids }, contextWith({ pubmed: { summarizePubmed } }));
+    expect(summarizePubmed.mock.calls[0]![0].id.split(",")).toEqual(pmids.slice(0, 200));
+  });
+
+  it("makes no call when every id is blank", async () => {
+    const searchStudies = vi.fn();
+    const summarizePubmed = vi.fn();
+    const ctx = contextWith({ clinicalTrials: { searchStudies }, pubmed: { summarizePubmed } });
+    expect(await detailsByNctIds({ nctIds: [" "] }, ctx)).toEqual([]);
+    expect(await publicationsByPmid({ pmids: [" "] }, ctx)).toEqual([]);
+    expect(searchStudies).not.toHaveBeenCalled();
+    expect(summarizePubmed).not.toHaveBeenCalled();
+  });
 });
 
 describe("filters pushed to the registry", () => {
